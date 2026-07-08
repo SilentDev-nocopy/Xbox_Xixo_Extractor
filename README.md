@@ -6,6 +6,9 @@
 ## How to use this tool?
 
 - Download CMake
+For Windows: https://cmake.org/download/
+For Debian/Ubuntu: sudo apt install cmake
+For Arch: sudo pacman -S cmake
 - Open it in your code editor
 - Run the tool
 - Select the ISO file you want to extract via the **Select ISO** button
