@@ -6,14 +6,8 @@ import os
 import shutil
 
 
-# =============================================================
-# CONFIGURATION
-# =============================================================
-
 REPO_URL = "https://github.com/XboxDev/extract-xiso.git"
 
-# Keep everything belonging to the application next to
-# xbox_extractor.py.
 APP_DIR = os.path.dirname(
     os.path.abspath(__file__)
 )
@@ -30,10 +24,6 @@ BINARY = os.path.join(
 )
 
 
-# =============================================================
-# APPLICATION
-# =============================================================
-
 class XboxExtractor:
 
     def __init__(self, root):
@@ -49,10 +39,6 @@ class XboxExtractor:
         )
 
         self.is_running = False
-
-        # =====================================================
-        # ISO FILE
-        # =====================================================
 
         iso_frame = tk.Frame(root)
 
@@ -99,10 +85,6 @@ class XboxExtractor:
             padx=(5, 0)
         )
 
-        # =====================================================
-        # OUTPUT FOLDER
-        # =====================================================
-
         output_frame = tk.Frame(root)
 
         output_frame.pack(
@@ -148,10 +130,6 @@ class XboxExtractor:
             padx=(5, 0)
         )
 
-        # =====================================================
-        # EXTRACT BUTTON
-        # =====================================================
-
         self.extract_btn = tk.Button(
             root,
             text="Install + Extract",
@@ -163,10 +141,6 @@ class XboxExtractor:
             pady=10
         )
 
-        # =====================================================
-        # LOG
-        # =====================================================
-
         self.output = scrolledtext.ScrolledText(
             root
         )
@@ -177,10 +151,6 @@ class XboxExtractor:
             padx=10,
             pady=(0, 10)
         )
-
-    # =========================================================
-    # LOGGING
-    # =========================================================
 
     def log(self, text):
 
@@ -200,10 +170,6 @@ class XboxExtractor:
         self.output.see(
             tk.END
         )
-
-    # =========================================================
-    # BROWSE ISO
-    # =========================================================
 
     def browse_iso(self):
 
@@ -233,10 +199,6 @@ class XboxExtractor:
                 filename
             )
 
-    # =========================================================
-    # BROWSE OUTPUT FOLDER
-    # =========================================================
-
     def browse_output(self):
 
         folder = filedialog.askdirectory(
@@ -254,10 +216,6 @@ class XboxExtractor:
                 0,
                 folder
             )
-
-    # =========================================================
-    # RUN COMMAND
-    # =========================================================
 
     def run_command(
         self,
@@ -301,13 +259,8 @@ class XboxExtractor:
                 f"{command_string}"
             )
 
-    # =========================================================
-    # INSTALL / BUILD EXTRACT-XISO
-    # =========================================================
-
     def install_extract_xiso(self):
 
-        # Already built
         if os.path.isfile(BINARY):
 
             self.log(
@@ -322,15 +275,10 @@ class XboxExtractor:
             "========================================\n"
         )
 
-        # Make sure application directory exists
         os.makedirs(
             APP_DIR,
             exist_ok=True
         )
-
-        # -----------------------------------------------------
-        # Clone repository
-        # -----------------------------------------------------
 
         if not os.path.isdir(REPO_DIR):
 
@@ -351,10 +299,6 @@ class XboxExtractor:
                 "\nextract-xiso source already exists.\n"
             )
 
-        # -----------------------------------------------------
-        # Build directory
-        # -----------------------------------------------------
-
         build_dir = os.path.join(
             REPO_DIR,
             "build"
@@ -364,10 +308,6 @@ class XboxExtractor:
             build_dir,
             exist_ok=True
         )
-
-        # -----------------------------------------------------
-        # CMake
-        # -----------------------------------------------------
 
         self.log(
             "\nConfiguring with CMake...\n"
@@ -380,10 +320,6 @@ class XboxExtractor:
             ],
             cwd=build_dir
         )
-
-        # -----------------------------------------------------
-        # Make
-        # -----------------------------------------------------
 
         self.log(
             "\nBuilding extract-xiso...\n"
@@ -400,10 +336,6 @@ class XboxExtractor:
             cwd=build_dir
         )
 
-        # -----------------------------------------------------
-        # Verify
-        # -----------------------------------------------------
-
         if not os.path.isfile(BINARY):
 
             raise RuntimeError(
@@ -416,10 +348,6 @@ class XboxExtractor:
         )
 
         return BINARY
-
-    # =========================================================
-    # EXTRACT ISO
-    # =========================================================
 
     def extract_iso(
         self,
@@ -446,24 +374,10 @@ class XboxExtractor:
             )
         )
 
-        # Make sure the selected parent folder exists.
         os.makedirs(
             output_folder,
             exist_ok=True
         )
-
-        # -----------------------------------------------------
-        # Game name
-        # -----------------------------------------------------
-        #
-        # Example:
-        #
-        # Halo 2.iso
-        #
-        # Game name:
-        #
-        # Halo 2
-        #
 
         game_name = os.path.splitext(
             os.path.basename(
@@ -475,10 +389,6 @@ class XboxExtractor:
             output_folder,
             game_name
         )
-
-        # -----------------------------------------------------
-        # Display information
-        # -----------------------------------------------------
 
         self.log(
             f"\nISO:\n"
@@ -499,25 +409,6 @@ class XboxExtractor:
             "\nExtracting game files...\n"
         )
 
-        # -----------------------------------------------------
-        # IMPORTANT
-        # -----------------------------------------------------
-        #
-        # We DO NOT create game_folder here.
-        #
-        # extract-xiso creates the folder itself.
-        #
-        # Working directory:
-        #
-        #     selected_folder/
-        #
-        # Result:
-        #
-        #     selected_folder/
-        #         Game Name/
-        #             extracted files
-        #
-
         self.run_command(
             [
                 binary,
@@ -526,10 +417,6 @@ class XboxExtractor:
             ],
             cwd=output_folder
         )
-
-        # -----------------------------------------------------
-        # Check result
-        # -----------------------------------------------------
 
         if os.path.isdir(game_folder):
 
@@ -544,7 +431,6 @@ class XboxExtractor:
                 f"{game_folder}\n"
             )
 
-            # Open extracted game folder
             if shutil.which(
                 "xdg-open"
             ):
@@ -573,7 +459,6 @@ class XboxExtractor:
                 f"{game_folder}\n"
             )
 
-            # Open parent folder instead
             if shutil.which(
                 "xdg-open"
             ):
@@ -582,10 +467,6 @@ class XboxExtractor:
                     "xdg-open",
                     output_folder
                 ])
-
-    # =========================================================
-    # SET GUI IDLE
-    # =========================================================
 
     def set_idle(self):
 
@@ -603,10 +484,6 @@ class XboxExtractor:
             state=tk.NORMAL
         )
 
-    # =========================================================
-    # SET GUI RUNNING
-    # =========================================================
-
     def set_running(self):
 
         self.is_running = True
@@ -623,25 +500,14 @@ class XboxExtractor:
             state=tk.DISABLED
         )
 
-    # =========================================================
-    # START
-    # =========================================================
-
     def start(self):
 
         if self.is_running:
 
             return
 
-        # Read GUI values while on the Tkinter
-        # main thread.
-
         iso_path = self.iso_entry.get().strip()
         output_folder = self.output_entry.get().strip()
-
-        # -----------------------------------------------------
-        # Validate ISO
-        # -----------------------------------------------------
 
         if not iso_path:
 
@@ -665,10 +531,6 @@ class XboxExtractor:
 
             return
 
-        # -----------------------------------------------------
-        # Validate output folder
-        # -----------------------------------------------------
-
         if not output_folder:
 
             messagebox.showerror(
@@ -678,15 +540,7 @@ class XboxExtractor:
 
             return
 
-        # -----------------------------------------------------
-        # Disable GUI
-        # -----------------------------------------------------
-
         self.set_running()
-
-        # -----------------------------------------------------
-        # Run extraction in background
-        # -----------------------------------------------------
 
         threading.Thread(
             target=self.worker,
@@ -696,10 +550,6 @@ class XboxExtractor:
             ),
             daemon=True
         ).start()
-
-    # =========================================================
-    # WORKER
-    # =========================================================
 
     def worker(
         self,
@@ -721,34 +571,18 @@ class XboxExtractor:
                 )
             )
 
-            # -------------------------------------------------
-            # Create output directory if necessary
-            # -------------------------------------------------
-
             os.makedirs(
                 output_folder,
                 exist_ok=True
             )
 
-            # -------------------------------------------------
-            # Install/build extract-xiso
-            # -------------------------------------------------
-
             binary = self.install_extract_xiso()
-
-            # -------------------------------------------------
-            # Extract
-            # -------------------------------------------------
 
             self.extract_iso(
                 binary,
                 iso_path,
                 output_folder
             )
-
-            # -------------------------------------------------
-            # Success message
-            # -------------------------------------------------
 
             self.root.after(
                 0,
@@ -782,10 +616,6 @@ class XboxExtractor:
                 self.set_idle
             )
 
-
-# =============================================================
-# START APPLICATION
-# =============================================================
 
 if __name__ == "__main__":
 
