@@ -218,6 +218,112 @@ class XboxExtractor:
                 0,
                 folder
             )
+    def extract_iso(self, binary, iso_path, output_folder):
+
+    self.log(
+        "\n========================================\n"
+        "            EXTRACTING ISO\n"
+        "========================================\n"
+    )
+
+    iso_path = os.path.abspath(
+        iso_path
+    )
+
+    output_folder = os.path.abspath(
+        os.path.expanduser(
+            output_folder
+        )
+    )
+
+    # The selected folder is the parent folder.
+    #
+    # extract-xiso will automatically create a folder
+    # based on the ISO name.
+    #
+    # Example:
+    #
+    # Selected folder:
+    # /home/gyuri/Games/Xbox
+    #
+    # ISO:
+    # Halo 2.iso
+    #
+    # Result:
+    # /home/gyuri/Games/Xbox/Halo 2/
+    #
+
+    os.makedirs(
+        output_folder,
+        exist_ok=True
+    )
+
+    self.log(
+        f"\nISO:\n"
+        f"{iso_path}\n"
+    )
+
+    self.log(
+        f"\nOutput folder:\n"
+        f"{output_folder}\n"
+    )
+
+    self.log(
+        "\nExtracting game files...\n"
+    )
+
+    # Run extract-xiso directly in the selected
+    # parent folder.
+    #
+    # extract-xiso creates the game-name folder.
+    self.run_command(
+        [
+            binary,
+            "-x",
+            iso_path
+        ],
+        cwd=output_folder
+    )
+
+    # Work out the folder extract-xiso created
+    game_name = os.path.splitext(
+        os.path.basename(
+            iso_path
+        )
+    )[0]
+
+    game_folder = os.path.join(
+        output_folder,
+        game_name
+    )
+
+    self.log(
+        "\n========================================\n"
+        "          EXTRACTION COMPLETE\n"
+        "========================================\n"
+    )
+
+    self.log(
+        f"\nGame extracted to:\n"
+        f"{game_folder}\n"
+    )
+
+    # Open the extracted game folder
+    if shutil.which("xdg-open"):
+
+        if os.path.isdir(game_folder):
+
+            subprocess.Popen([
+                "xdg-open",
+                game_folder
+            ])
+        else:
+
+            # Fallback: open the selected output folder
+            subprocess.Popen([
+                "xdg-open",
+                output_folder
+            ])
 
     def run_command(
         self,
@@ -347,96 +453,6 @@ class XboxExtractor:
         )
 
         return BINARY
-
-    def extract_iso(
-        self,
-        binary,
-        iso_path,
-        output_folder
-    ):
-
-        self.log(
-            "\n========================================\n"
-            "            EXTRACTING ISO\n"
-            "========================================\n"
-        )
-
-        iso_path = os.path.abspath(
-            iso_path
-        )
-
-        output_folder = os.path.abspath(
-            output_folder
-        )
-
-        game_name = os.path.splitext(
-            os.path.basename(
-                iso_path
-            )
-        )[0]
-
-
-        game_folder = os.path.join(
-            output_folder,
-            game_name
-        )
-
-        os.makedirs(
-            game_folder,
-            exist_ok=True
-        )
-
-
-        self.log(
-            f"\nISO:\n"
-            f"{iso_path}\n"
-        )
-
-        self.log(
-            f"\nSelected output folder:\n"
-            f"{output_folder}\n"
-        )
-
-        self.log(
-            f"\nGame folder:\n"
-            f"{game_folder}\n"
-        )
-
-        self.log(
-            "\nExtracting game files...\n"
-        )
-
-
-        self.run_command(
-            [
-                binary,
-                "-x",
-                iso_path
-            ],
-            cwd=game_folder
-        )
-
-
-        self.log(
-            "\n========================================\n"
-            "          EXTRACTION COMPLETE\n"
-            "========================================\n"
-        )
-
-        self.log(
-            f"\nGame extracted to:\n"
-            f"{game_folder}\n"
-        )
-
-
-        if shutil.which(
-            "xdg-open"
-        ):
-
-            subprocess.Popen([
-                "xdg-open",
-                game_folder
-            ])
 
     def worker(self):
 
