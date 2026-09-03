@@ -1,38 +1,78 @@
 # Xbox_Xixo_Extractor
 
-  **FIRST OF ALL ITS MOSTLY JUST A GUI FOR "extract-xixo" on github by XboxDev! 
-  The official git repo link here:
-    https://github.com/xboxdev/extract-xiso**
-## How to use this tool?
+A simple GUI for extracting Xbox ISO files using `extract-xiso`.
 
-- Download CMake
-For Windows: https://cmake.org/download/
-For Debian/Ubuntu: `sudo apt install cmake`
-For Arch: `sudo pacman -S cmake`
-- Open it in your code editor
-- Run the tool
-- Select the ISO file you want to extract via the **Select ISO** button
-- Press the **Install and Extract** button
-- If extraction works, the files will appear in their own folder
+Official `extract-xiso` repository:
+https://github.com/xboxdev/extract-xiso
 
-## On fail:
+## Requirements
 
-- If an error happens while extracting, the tool shows an error message and stops
-- Sometimes a restart fixes the issue. Xixo tools can be picky and may need a restart to work properly
+You need:
 
-## What does the tool do?
+- Python 3
+- Tkinter
+- Git
+- CMake
+- Make
+- GCC
 
-- It converts the selected ISO into XEX files and extracts them to the chosen folder
+### Arch / Omarchy
 
-## How to start the games on Xbox 360?
+```bash
+sudo pacman -S python tk git cmake make gcc
+```
 
-- Copy the extracted files to your Xbox 360 hard drive or USB drive
+### Debian / Ubuntu
 
-**Most games start from `default.xex`, but some titles may not work on Xbox 360 because of compatibility issues.**
+```bash
+sudo apt install python3 python3-tk git cmake make gcc
+```
 
-## Extra information
+## How to use
 
-**I only tested it on Linux (Omarchy), but it should work on Windows too.**
+Download or clone this repository, then open a terminal in the project folder.
 
+To run the GUI directly:
 
+```bash
+python3 xbox_extractor.py
+```
 
+Select your ISO, select the output folder, and press **Install + Extract**.
+
+The first time you use it, the program will automatically download and build `extract-xiso`.
+
+## Using `xbox_extractor` as a terminal command
+
+If you want to start the program by simply typing:
+
+```bash
+xbox_extractor
+```
+
+Run this from inside the project folder (the same folder you ran `python3 xbox_extractor.py` from earlier):
+
+```bash
+mkdir -p ~/.local/bin
+ln -s "$(pwd)/xbox_extractor" ~/.local/bin/xbox_extractor
+```
+
+Then you can run it from any terminal:
+
+```bash
+xbox_extractor
+```
+
+## Removing it
+
+If you only downloaded the project, just delete its folder.
+
+If you also installed the terminal command:
+
+```bash
+rm ~/.local/bin/xbox_extractor
+```
+
+Then you can delete the project folder if you want.
+
+The extracted games are not deleted when removing the program.
