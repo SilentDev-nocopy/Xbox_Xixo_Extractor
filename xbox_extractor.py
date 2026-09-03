@@ -220,7 +220,7 @@ class XboxExtractor:
             )
     def extract_iso(self, binary, iso_path, output_folder):
 
-    self.log(
+        self.log(
         "\n========================================\n"
         "            EXTRACTING ISO\n"
         "========================================\n"
