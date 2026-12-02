@@ -1,231 +1,369 @@
+"""Tkinter GUI for Xbox_Xixo_Extractor."""
+
+from __future__ import annotations
+
 import os
+import queue
 import shutil
-import subprocess
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, scrolledtext
+from collections import Counter
+from pathlib import Path
+from tkinter import filedialog, messagebox, scrolledtext, ttk
 
-REPO_URL = "https://github.com/XboxDev/extract-xiso.git"
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
-REPO_DIR = os.path.join(APP_DIR, "extract-xiso")
-BINARY = os.path.join(REPO_DIR, "build", "extract-xiso")
+from xbox_core import BINARY, Processor, Result
 
 
-class XboxExtractor:
-    def __init__(self, root):
+class XboxExtractorApp:
+    def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("Xbox ISO Extractor")
-        self.root.geometry("900x650")
+        self.root.geometry("980x760")
+
+        self.inputs: list[Path] = []
         self.is_running = False
+        self.messages: queue.Queue[tuple[str, object]] = queue.Queue()
 
-        iso_frame = tk.Frame(root)
-        iso_frame.pack(fill="x", padx=10, pady=(10, 5))
-        tk.Label(iso_frame, text="ISO File:").pack(anchor="w")
+        self._build_ui()
+        self._check_environment()
+        self.root.after(100, self._poll_messages)
 
-        iso_row = tk.Frame(iso_frame)
-        iso_row.pack(fill="x", pady=(3, 0))
-        self.iso_entry = tk.Entry(iso_row)
-        self.iso_entry.pack(side="left", fill="x", expand=True)
-        self.browse_iso_btn = tk.Button(iso_row, text="Browse", command=self.browse_iso)
-        self.browse_iso_btn.pack(side="left", padx=(5, 0))
+    # -- UI -----------------------------------------------------------------
 
-        output_frame = tk.Frame(root)
-        output_frame.pack(fill="x", padx=10, pady=5)
-        tk.Label(output_frame, text="Output Folder:").pack(anchor="w")
+    def _build_ui(self) -> None:
+        main = ttk.Frame(self.root, padding=10)
+        main.pack(fill="both", expand=True)
 
-        output_row = tk.Frame(output_frame)
-        output_row.pack(fill="x", pady=(3, 0))
-        self.output_entry = tk.Entry(output_row)
+        input_frame = ttk.LabelFrame(
+            main, text="Input folders / archives", padding=8
+        )
+        input_frame.pack(fill="x")
+
+        list_frame = ttk.Frame(input_frame)
+        list_frame.pack(fill="x")
+
+        self.input_list = tk.Listbox(
+            list_frame, height=7, selectmode=tk.EXTENDED, activestyle="none"
+        )
+        scrollbar = ttk.Scrollbar(
+            list_frame, orient="vertical", command=self.input_list.yview
+        )
+        self.input_list.configure(yscrollcommand=scrollbar.set)
+        self.input_list.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        input_buttons = ttk.Frame(input_frame)
+        input_buttons.pack(fill="x", pady=(6, 0))
+
+        self.add_folder_button = ttk.Button(
+            input_buttons, text="Add Folder", command=self.add_folder
+        )
+        self.add_folder_button.pack(side="left")
+        self.add_archive_button = ttk.Button(
+            input_buttons, text="Add Archive", command=self.add_archive
+        )
+        self.add_archive_button.pack(side="left", padx=(6, 0))
+        self.remove_button = ttk.Button(
+            input_buttons, text="Remove Selected", command=self.remove_selected
+        )
+        self.remove_button.pack(side="left", padx=(6, 0))
+        self.clear_button = ttk.Button(
+            input_buttons, text="Clear", command=self.clear_inputs
+        )
+        self.clear_button.pack(side="left", padx=(6, 0))
+
+        output_frame = ttk.LabelFrame(
+            main, text="Output folder (required)", padding=8
+        )
+        output_frame.pack(fill="x", pady=(8, 0))
+
+        self.output_var = tk.StringVar()
+        self.output_entry = ttk.Entry(output_frame, textvariable=self.output_var)
         self.output_entry.pack(side="left", fill="x", expand=True)
-        self.browse_output_btn = tk.Button(
-            output_row, text="Browse", command=self.browse_output
+        self.browse_output_button = ttk.Button(
+            output_frame, text="Browse", command=self.browse_output
         )
-        self.browse_output_btn.pack(side="left", padx=(5, 0))
+        self.browse_output_button.pack(side="left", padx=(6, 0))
 
-        self.extract_btn = tk.Button(
-            root, text="Install + Extract", command=self.start, height=2
+        self.start_button = ttk.Button(main, text="Start", command=self.start)
+        self.start_button.pack(pady=10)
+
+        self.progress = ttk.Progressbar(main, mode="determinate", maximum=1, value=0)
+        self.progress.pack(fill="x")
+
+        self.status_var = tk.StringVar(value="Ready.")
+        self.status_label = ttk.Label(
+            main, textvariable=self.status_var, anchor="w"
         )
-        self.extract_btn.pack(pady=10)
+        self.status_label.pack(fill="x", pady=(4, 0))
 
-        self.output = scrolledtext.ScrolledText(root)
-        self.output.pack(fill="both", expand=True, padx=10, pady=(0, 10))
-
-    def log(self, text):
-        self.root.after(0, self._write_log, text)
-
-    def _write_log(self, text):
-        self.output.insert(tk.END, text)
-        self.output.see(tk.END)
-
-    def browse_iso(self):
-        filename = filedialog.askopenfilename(
-            title="Select Xbox ISO",
-            filetypes=[("ISO Files", "*.iso"), ("All Files", "*.*")],
+        self.log_widget = scrolledtext.ScrolledText(
+            main, height=18, wrap="word", font=("TkFixedFont", 10)
         )
-        if filename:
-            self.iso_entry.delete(0, tk.END)
-            self.iso_entry.insert(0, filename)
+        self.log_widget.pack(fill="both", expand=True, pady=(8, 0))
+        self.log_widget.configure(state="disabled")
 
-    def browse_output(self):
-        folder = filedialog.askdirectory(title="Select Extraction Folder")
+    def _check_environment(self) -> None:
+        problems: list[str] = []
+
+        if not BINARY.is_file():
+            problems.append(
+                f"extract-xiso is not built ({BINARY}). Run ./install.sh first."
+            )
+        elif not os.access(BINARY, os.X_OK):
+            problems.append(f"extract-xiso is not executable ({BINARY}).")
+
+        for tool in ("zip", "unzip"):
+            if not shutil.which(tool):
+                problems.append(f"missing command: {tool}")
+
+        if not any(
+            shutil.which(tool) for tool in ("bsdtar", "unrar", "7z", "7za")
+        ):
+            problems.append("missing archive extractor: install bsdtar, unrar or 7z")
+
+        if problems:
+            for problem in problems:
+                self.log(f"WARNING: {problem}")
+            self.status("Missing dependencies - see log.")
+        else:
+            self.log(f"Ready. Using {BINARY}")
+
+    # -- input list ---------------------------------------------------------
+
+    def add_folder(self) -> None:
+        if self.is_running:
+            return
+        folder = filedialog.askdirectory(
+            title="Select a folder containing an archive or ISO"
+        )
         if folder:
-            self.output_entry.delete(0, tk.END)
-            self.output_entry.insert(0, folder)
+            self._add_inputs([Path(folder)])
 
-    def run_command(self, cmd, cwd=None):
-        command_string = " ".join(str(x) for x in cmd)
-        self.log(f"\n$ {command_string}\n\n")
-        process = subprocess.Popen(
-            [str(x) for x in cmd],
-            cwd=cwd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
+    def add_archive(self) -> None:
+        if self.is_running:
+            return
+        selected = filedialog.askopenfilenames(
+            title="Select archives",
+            filetypes=[
+                ("Archives", "*.zip *.rar *.7z"),
+                ("ZIP files", "*.zip"),
+                ("RAR files", "*.rar"),
+                ("7z files", "*.7z"),
+                ("All files", "*.*"),
+            ],
         )
-        if process.stdout:
-            for line in process.stdout:
-                self.log(line)
-        process.wait()
-        if process.returncode:
-            raise RuntimeError(
-                f"Command failed with exit code {process.returncode}:\n"
-                f"{command_string}"
-            )
+        if selected:
+            self._add_inputs([Path(path) for path in selected])
 
-    def install_extract_xiso(self):
-        if os.path.isfile(BINARY):
-            self.log("\nextract-xiso is already installed.\n")
-            return BINARY
+    def _add_inputs(self, paths: list[Path]) -> None:
+        existing = {path.resolve() for path in self.inputs}
+        for path in paths:
+            path = path.expanduser().resolve()
+            if path in existing:
+                continue
+            self.inputs.append(path)
+            existing.add(path)
+            self.input_list.insert(tk.END, str(path))
+        self.status(f"{len(self.inputs)} item(s) selected.")
 
-        self.log(
-            "\n========================================\n"
-            "       INSTALLING extract-xiso\n"
-            "========================================\n"
-        )
-        os.makedirs(APP_DIR, exist_ok=True)
+    def remove_selected(self) -> None:
+        if self.is_running:
+            return
+        selection = list(self.input_list.curselection())
+        for index in reversed(selection):
+            self.input_list.delete(index)
+            del self.inputs[index]
+        self.status(f"{len(self.inputs)} item(s) selected.")
 
-        if not os.path.isdir(REPO_DIR):
-            self.log("\nCloning extract-xiso repository...\n")
-            self.run_command(["git", "clone", REPO_URL, REPO_DIR])
-        else:
-            self.log("\nextract-xiso source already exists.\n")
+    def clear_inputs(self) -> None:
+        if self.is_running:
+            return
+        self.inputs.clear()
+        self.input_list.delete(0, tk.END)
+        self.status("Input list cleared.")
 
-        build_dir = os.path.join(REPO_DIR, "build")
-        os.makedirs(build_dir, exist_ok=True)
-        self.log("\nConfiguring with CMake...\n")
-        self.run_command(["cmake", ".."], cwd=build_dir)
-        self.log("\nBuilding extract-xiso...\n")
-        self.run_command(["make", "-j", str(os.cpu_count() or 1)], cwd=build_dir)
+    def browse_output(self) -> None:
+        if self.is_running:
+            return
+        folder = filedialog.askdirectory(title="Select output folder")
+        if folder:
+            self.output_var.set(folder)
 
-        if not os.path.isfile(BINARY):
-            raise RuntimeError("Build completed, but the extract-xiso binary was not found.")
-        self.log("\n✓ extract-xiso successfully built.\n")
-        return BINARY
+    # -- running ------------------------------------------------------------
 
-    def extract_iso(self, binary, iso_path, output_folder):
-        self.log(
-            "\n========================================\n"
-            "            EXTRACTING ISO\n"
-            "========================================\n"
-        )
-        iso_path = os.path.abspath(os.path.expanduser(iso_path))
-        output_folder = os.path.abspath(os.path.expanduser(output_folder))
-        os.makedirs(output_folder, exist_ok=True)
-
-        game_name = os.path.splitext(os.path.basename(iso_path))[0]
-        game_folder = os.path.join(output_folder, game_name)
-        self.log(f"\nISO:\n{iso_path}\n")
-        self.log(f"\nSelected output folder:\n{output_folder}\n")
-        self.log(f"\nExpected game folder:\n{game_folder}\n")
-        self.log("\nExtracting game files...\n")
-        self.run_command([binary, "-x", iso_path], cwd=output_folder)
-
-        if os.path.isdir(game_folder):
-            self.log(
-                "\n========================================\n"
-                "          EXTRACTION COMPLETE\n"
-                "========================================\n"
-            )
-            self.log(f"\nGame extracted to:\n{game_folder}\n")
-            folder_to_open = game_folder
-        else:
-            self.log(
-                "\n========================================\n"
-                "      EXTRACTION FINISHED\n"
-                "========================================\n"
-            )
-            self.log(
-                "\nThe extraction command finished, but the expected "
-                "game folder was not found.\n"
-            )
-            self.log(f"\nExpected:\n{game_folder}\n")
-            folder_to_open = output_folder
-
-        if shutil.which("xdg-open"):
-            subprocess.Popen(["xdg-open", folder_to_open])
-
-    def set_idle(self):
-        self.is_running = False
-        self.extract_btn.config(state=tk.NORMAL)
-        self.browse_iso_btn.config(state=tk.NORMAL)
-        self.browse_output_btn.config(state=tk.NORMAL)
-
-    def set_running(self):
-        self.is_running = True
-        self.extract_btn.config(state=tk.DISABLED)
-        self.browse_iso_btn.config(state=tk.DISABLED)
-        self.browse_output_btn.config(state=tk.DISABLED)
-
-    def start(self):
+    def start(self) -> None:
         if self.is_running:
             return
 
-        iso_path = self.iso_entry.get().strip()
-        output_folder = self.output_entry.get().strip()
-        if not iso_path:
-            messagebox.showerror("Error", "Please select an ISO first.")
-            return
-        if not os.path.isfile(os.path.expanduser(iso_path)):
-            messagebox.showerror("Error", "The selected ISO does not exist.")
-            return
-        if not output_folder:
-            messagebox.showerror("Error", "Please select an output folder.")
+        if not self.inputs:
+            messagebox.showerror("Error", "Add at least one folder or archive.")
             return
 
-        self.set_running()
+        output_text = self.output_var.get().strip()
+        if not output_text:
+            messagebox.showerror("Error", "Select an output folder.")
+            return
+
+        output_root = Path(output_text).expanduser()
+        if not output_root.is_dir():
+            messagebox.showerror(
+                "Error", "The selected output folder does not exist."
+            )
+            return
+
+        if not BINARY.is_file():
+            messagebox.showerror(
+                "Error",
+                "extract-xiso is not built.\n\n"
+                f"Expected binary:\n{BINARY}\n\n"
+                "Run ./install.sh in the project folder first.",
+            )
+            return
+
+        missing = [tool for tool in ("zip", "unzip") if not shutil.which(tool)]
+        if missing:
+            messagebox.showerror(
+                "Error",
+                "Missing required command(s): " + ", ".join(missing),
+            )
+            return
+
+        self.is_running = True
+        self._set_controls_running(True)
+        self.progress.configure(maximum=max(1, len(self.inputs)), value=0)
+        self._clear_log()
+        self.log("Starting...")
+
+        inputs = list(self.inputs)
         threading.Thread(
-            target=self.worker, args=(iso_path, output_folder), daemon=True
+            target=self._worker,
+            args=(inputs, output_root),
+            daemon=True,
         ).start()
 
-    def worker(self, iso_path, output_folder):
+    def _worker(self, inputs: list[Path], output_root: Path) -> None:
+        results: list[Result] = []
+
         try:
-            iso_path = os.path.abspath(os.path.expanduser(iso_path))
-            output_folder = os.path.abspath(os.path.expanduser(output_folder))
-            os.makedirs(output_folder, exist_ok=True)
-            binary = self.install_extract_xiso()
-            self.extract_iso(binary, iso_path, output_folder)
-            self.root.after(
-                0,
-                lambda: messagebox.showinfo(
-                    "Finished", "Xbox ISO extraction completed!"
-                ),
-            )
-        except Exception as e:
-            self.log(
-                "\n========================================\n"
-                "                  ERROR\n"
-                "========================================\n"
-                f"\n{e}\n"
-            )
-            self.root.after(
-                0, lambda error=e: messagebox.showerror("Error", str(error))
-            )
+            processor = Processor(output_root, log=self.log, status=self.status)
+            total = len(inputs)
+            for index, item in enumerate(inputs, start=1):
+                self.status(f"Processing {index}/{total}: {item.name}")
+                self.log("")
+                self.log(f"########## [{index}/{total}] {item} ##########")
+                results.extend(processor.process_item(item))
+                self.set_progress(index)
+        except Exception as error:  # pragma: no cover - safety net
+            self.log(f"FATAL: {error}")
+            results.append(Result(Path("<worker>"), "failed", str(error)))
         finally:
-            self.root.after(0, self.set_idle)
+            self.messages.put(("done", results))
+
+    def _finish(self, results: list[Result]) -> None:
+        self.is_running = False
+        self._set_controls_running(False)
+
+        counts = Counter(result.status for result in results)
+        summary = (
+            f"Successful: {counts['success']}\n"
+            f"Skipped: {counts['skipped']}\n"
+            f"Failed: {counts['failed']}"
+        )
+
+        self.log("")
+        self.log("=== Finished ===")
+        self.log(summary)
+        self.status(
+            f"Done: {counts['success']} successful, "
+            f"{counts['skipped']} skipped, {counts['failed']} failed."
+        )
+
+        if counts["failed"]:
+            messagebox.showwarning("Finished with errors", summary)
+        else:
+            messagebox.showinfo("Finished", summary)
+
+    def _set_controls_running(self, running: bool) -> None:
+        state = "disabled" if running else "normal"
+        for button in (
+            self.add_folder_button,
+            self.add_archive_button,
+            self.remove_button,
+            self.clear_button,
+            self.browse_output_button,
+            self.start_button,
+        ):
+            button.configure(state=state)
+
+        self.output_entry.configure(state=state)
+        self.input_list.configure(state=tk.DISABLED if running else tk.NORMAL)
+        self.start_button.configure(text="Running..." if running else "Start")
+
+    # -- log / status -------------------------------------------------------
+
+    def log(self, text: str) -> None:
+        """Thread-safe log write."""
+
+        self.messages.put(("log", str(text)))
+
+    def status(self, text: str) -> None:
+        """Thread-safe status write."""
+
+        self.messages.put(("status", text))
+
+    def set_progress(self, value: float) -> None:
+        self.messages.put(("progress", value))
+
+    def _poll_messages(self) -> None:
+        try:
+            while True:
+                kind, payload = self.messages.get_nowait()
+                if kind == "log":
+                    self._append_log(str(payload))
+                elif kind == "status":
+                    self.status_var.set(str(payload))
+                elif kind == "progress":
+                    self.progress.configure(value=payload)
+                elif kind == "done":
+                    self._finish(payload)  # type: ignore[arg-type]
+        except queue.Empty:
+            pass
+        finally:
+            self.root.after(100, self._poll_messages)
+
+    def _append_log(self, text: str) -> None:
+        self.log_widget.configure(state="normal")
+        self.log_widget.insert(tk.END, text)
+        if not text.endswith("\n"):
+            self.log_widget.insert(tk.END, "\n")
+        self.log_widget.see(tk.END)
+        self.log_widget.configure(state="disabled")
+
+    def _clear_log(self) -> None:
+        self.log_widget.configure(state="normal")
+        self.log_widget.delete("1.0", tk.END)
+        self.log_widget.configure(state="disabled")
+
+    # -- shutdown -----------------------------------------------------------
+
+    def on_close(self) -> None:
+        if self.is_running:
+            if not messagebox.askyesno(
+                "Exit",
+                "A process is still running. Exit anyway?\n\n"
+                "The current extraction may continue in the background.",
+            ):
+                return
+        self.root.destroy()
+
+
+def main() -> None:
+    root = tk.Tk()
+    app = XboxExtractorApp(root)
+    root.protocol("WM_DELETE_WINDOW", app.on_close)
+    root.mainloop()
 
 
 if __name__ == "__main__":
-    root = tk.Tk()
-    app = XboxExtractor(root)
-    root.mainloop()
+    main()

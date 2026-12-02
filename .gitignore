@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+
+# Built extract-xiso binary
+vendor/extract-xiso/build/
+
+# Old runtime clone location (repo root only)
+/extract-xiso/
+
+# Temporary extraction folders
+.xbox_extractor_tmp_*/
